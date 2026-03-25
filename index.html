@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>住宅危機：內閣對決指揮中心</title>
+    <style>
+        /* --- 視覺風格：科技指揮中心 (Command Center) --- */
+        :root {
+            --bg-color: #1a1c23;
+            --card-bg: #2d303a;
+            --text-color: #ffffff;
+            --blue: #4a90e2;   /* 供給面 */
+            --orange: #f5a623; /* 需求面 */
+            --green: #7ed321;  /* 規範面 */
+            --purple: #bd10e0; /* 利益相關者 */
+            --danger: #ff4d4d;
+            --radius: 16px;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* 介面容器 */
+        .container {
+            width: 95%;
+            max-width: 1200px;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            border-bottom: 2px solid #3d4250;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+        }
+
+        h1 { font-size: 1.5rem; letter-spacing: 2px; color: var(--blue); }
+
+        /* 身份選擇畫面 */
+        #role-selection {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 50px;
+        }
+
+        .role-btn {
+            background: var(--card-bg);
+            border: 2px solid var(--blue);
+            color: white;
+            padding: 30px;
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: 0.3s;
+        }
+
+        .role-btn:hover { background: var(--blue); }
+
+        /* --- 玩家手機端介面 --- */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .policy-card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            border: 3px solid transparent;
+            transition: 0.2s;
+            position: relative;
+        }
+
+        .policy-card.selected { border-color: white; transform: scale(1.05); }
+        .policy-card.blue { border-bottom: 8px solid var(--blue); }
+        .policy-card.orange { border-bottom: 8px solid var(--orange); }
+        .policy-card.green { border-bottom: 8px solid var(--green); }
+
+        .cost-badge {
+            background: rgba(0,0,0,0.5);
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+        }
+
+        /* 底部操作列 */
+        .controls {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #252831;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.5);
+        }
+
+        .budget-info { font-size: 1.1rem; }
+        .budget-info span.warning { color: var(--danger); font-weight: bold; }
+
+        .submit-btn {
+            background: var(--green);
+            color: black;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .submit-btn:disabled { background: #555; cursor: not-allowed; }
+
+        /* 隱藏區塊 */
+        .hidden { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div id="game-status">系統狀態：待機中</div>
+        <h1>HOUSING CRISIS COMMAND</h1>
+    </header>
+
+    <div id="role-selection">
+        <button class="role-btn" onclick="initGame('host')">📺 投影大螢幕模式</button>
+        <button class="role-btn" onclick="initGame('player')">📱 內閣玩家模式</button>
+    </div>
+
+    <div id="player-view" class="hidden">
+        <div style="text-align: center; margin-bottom: 10px;">請選擇 2-4 張政策卡 (預算上限 10)</div>
+        <div class="card-grid" id="policy-list">
+            </div>
+
+        <div class="controls">
+            <div class="budget-info">
+                當前總成本：<span id="current-cost">0</span> / 10
+            </div>
+            <button id="submit-btn" class="submit-btn" disabled onclick="submitPolicy()">確認送出政策</button>
+        </div>
+    </div>
+
+    <div id="host-view" class="hidden">
+        <h2 style="text-align: center;">決策監控大屏</h2>
+        <div id="lobby-status" style="display: flex; justify-content: space-around; margin-top: 50px;">
+            <div class="role-btn">A 隊內閣：等待連線...</div>
+            <div class="role-btn">B 隊內閣：等待連線...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 遊戲資料中心 ---
+    const policies = [
+        { id: 'p1', name: '出租社宅供給', cost: 5, type: 'blue' },
+        { id: 'p2', name: '土地撥用', cost: 4, type: 'blue' },
+        { id: 'p3', name: '開發協議', cost: 3, type: 'blue' },
+        { id: 'p4', name: '非營利房東', cost: 3, type: 'blue' },
+        { id: 'p5', name: '自建/合作住宅', cost: 2, type: 'blue' },
+        { id: 'p6', name: '租金補貼', cost: 3, type: 'orange' },
+        { id: 'p7', name: '首購補貼', cost: 3, type: 'orange' },
+        { id: 'p8', name: '社宅私有化', cost: 3, type: 'orange' },
+        { id: 'p9', name: '品質最低標準', cost: 3, type: 'green' },
+        { id: 'p10', name: '租屋登記制', cost: 2, type: 'green' },
+        { id: 'p11', name: '租金管制', cost: 2, type: 'green' },
+        { id: 'p12', name: '穩定租期保障', cost: 1, type: 'green' }
+    ];
+
+    let selectedPolicies = [];
+    let currentCost = 0;
+
+    // --- 介面邏輯 ---
+
+    function initGame(role) {
+        document.getElementById('role-selection').classList.add('hidden');
+        if (role === 'player') {
+            document.getElementById('player-view').classList.remove('hidden');
+            renderPolicies();
+        } else {
+            document.getElementById('host-view').classList.remove('hidden');
+            document.getElementById('game-status').innerText = '系統狀態：戰情室已啟動';
+        }
+    }
+
+    function renderPolicies() {
+        const list = document.getElementById('policy-list');
+        policies.forEach(p => {
+            const div = document.createElement('div');
+            div.className = `policy-card ${p.type}`;
+            div.id = `card-${p.id}`;
+            div.innerHTML = `
+                <div class="cost-badge">$ ${p.cost}</div>
+                <div style="margin-top:10px; font-weight:bold;">${p.name}</div>
+            `;
+            div.onclick = () => togglePolicy(p);
+            list.appendChild(div);
+        });
+    }
+
+    function togglePolicy(p) {
+        const index = selectedPolicies.indexOf(p.id);
+        if (index > -1) {
+            selectedPolicies.splice(index, 1);
+            document.getElementById(`card-${p.id}`).classList.remove('selected');
+        } else {
+            if (selectedPolicies.length >= 4) {
+                alert("最多只能選擇 4 張卡牌！");
+                return;
+            }
+            selectedPolicies.push(p.id);
+            document.getElementById(`card-${p.id}`).classList.add('selected');
+        }
+        updateStatus();
+    }
+
+    function updateStatus() {
+        currentCost = selectedPolicies.reduce((sum, id) => {
+            return sum + policies.find(p => p.id === id).cost;
+        }, 0);
+
+        const costDisplay = document.getElementById('current-cost');
+        costDisplay.innerText = currentCost;
+        
+        // 預算警戒色
+        if (currentCost > 10) costDisplay.className = 'warning';
+        else costDisplay.className = '';
+
+        // 送出按鈕防呆
+        const btn = document.getElementById('submit-btn');
+        btn.disabled = (selectedPolicies.length < 2 || currentCost > 10);
+    }
+
+    function submitPolicy() {
+        alert("政策已送出！請等待主螢幕揭曉。");
+        // 這邊未來會接 Firebase
+    }
+
+</script>
+
+</body>
+</html>
